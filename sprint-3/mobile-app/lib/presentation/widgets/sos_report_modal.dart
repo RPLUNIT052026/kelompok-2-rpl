@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // Keep material.dart for compatibility with Flutter 3.x versions before 3.47.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -7,7 +9,111 @@ import 'package:latlong2/latlong.dart';
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
 import '../../data/models/evacuation_response.dart';
+import '../../data/models/geojson_geometry.dart';
 import '../../data/models/road_report_payload.dart';
+
+typedef NearbySegmentsLoader = Future<List<RouteSegment>> Function();
+
+RouteSegment _presetSegment({
+  required String id,
+  required String rwId,
+  required String reason,
+  required List<List<double>> coords,
+}) {
+  return RouteSegment(
+    segmentId: id,
+    rwId: rwId,
+    geometry: GeoJsonGeometry(type: 'LineString', coordinates: coords),
+    lengthMeters: 150,
+    capacity: 400,
+    activeUsers: 0,
+    status: 'AMAN',
+    manuallyBlocked: false,
+    reason: reason,
+  );
+}
+
+/// Pilihan cepat ruas wilayah lokal untuk kondisi darurat tanpa riwayat rute
+/// maupun saat offline / seluruh rute tertutup (BUG-03).
+final List<RouteSegment> kDefaultQuickSegments = List.unmodifiable([
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000030',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000001',
+    reason: 'Jl. Gampong Jawa — jalur utama',
+    coords: const [
+      [97.9683, 4.4683],
+      [97.9672, 4.4688],
+    ],
+  ),
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000031',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000001',
+    reason: 'Jl. Gampong Jawa — segmen tengah',
+    coords: const [
+      [97.9672, 4.4688],
+      [97.9668, 4.4698],
+    ],
+  ),
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000032',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000001',
+    reason: 'Jalur B — alternatif pusat kota',
+    coords: const [
+      [97.9683, 4.4683],
+      [97.9692, 4.4675],
+    ],
+  ),
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000035',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000001',
+    reason: 'Jalur C — alternatif sisi timur',
+    coords: const [
+      [97.9683, 4.4683],
+      [97.9690, 4.4715],
+    ],
+  ),
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000040',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000002',
+    reason: 'Jl. Peukan Langsa — jalur utama',
+    coords: const [
+      [97.9760, 4.4690],
+      [97.9748, 4.4696],
+    ],
+  ),
+  _presetSegment(
+    id: 'b7a6c5d4-0000-0000-0000-000000000050',
+    rwId: '3f0c6b1e-0000-0000-0000-000000000003',
+    reason: 'Jl. Meurandeh Dayah — jalur utama',
+    coords: const [
+      [97.9710, 4.4570],
+      [97.9690, 4.4575],
+    ],
+  ),
+]);
+
+/// Urutkan ruas berdasarkan jarak titik terdekat geometri ke posisi warga.
+List<RouteSegment> sortSegmentsByDistance(
+  List<RouteSegment> segments,
+  LatLng position,
+) {
+  const distance = Distance();
+  double nearest(RouteSegment segment) {
+    final points = segment.geometry.lineString;
+    if (points.isEmpty) return double.infinity;
+    return points
+        .map((point) => distance.as(LengthUnit.Meter, position, point))
+        .reduce(math.min);
+  }
+
+  final unique = <String, RouteSegment>{
+    for (final segment in segments)
+      if (segment.segmentId.isNotEmpty) segment.segmentId: segment,
+  };
+  final sorted = unique.values.toList()
+    ..sort((a, b) => nearest(a).compareTo(nearest(b)));
+  return sorted;
+}
 
 class SosReportModal extends ConsumerStatefulWidget {
   const SosReportModal({
@@ -15,11 +121,20 @@ class SosReportModal extends ConsumerStatefulWidget {
     required this.deviceId,
     required this.position,
     required this.segments,
+    this.loadNearbySegments,
+    this.fallbackSegments,
   });
 
   final String deviceId;
   final LatLng position;
   final List<RouteSegment> segments;
+
+  /// Dipanggil ketika [segments] kosong (warga belum mencari rute) untuk
+  /// mengambil daftar ruas terdekat secara otomatis (BUG-03).
+  final NearbySegmentsLoader? loadNearbySegments;
+
+  /// Daftar ruas cadangan saat pemuatan jaringan gagal/kosong (default: ruas RW lokal).
+  final List<RouteSegment>? fallbackSegments;
 
   @override
   ConsumerState<SosReportModal> createState() => _SosReportModalState();
@@ -33,13 +148,86 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
   String? _selectedSegmentId;
   bool _sending = false;
   String? _errorMessage;
+  List<RouteSegment> _segments = const [];
+  bool _loadingSegments = false;
+  String? _segmentLoadError;
+  bool _showManualInput = false;
+
+  bool get _useManualInput => _showManualInput || _segments.isEmpty;
 
   @override
   void initState() {
     super.initState();
-    if (widget.segments.isNotEmpty) {
-      _selectedSegmentId = widget.segments.first.segmentId;
+    _applySegments(widget.segments);
+    if (_segments.isEmpty) {
+      if (widget.loadNearbySegments != null) {
+        _loadNearbySegments();
+      } else {
+        _applySegments(widget.fallbackSegments ?? kDefaultQuickSegments);
+      }
     }
+  }
+
+  void _applySegments(List<RouteSegment> segments) {
+    _segments = sortSegmentsByDistance(segments, widget.position);
+    _selectedSegmentId = _segments.isEmpty ? null : _segments.first.segmentId;
+  }
+
+  Future<void> _loadNearbySegments() async {
+    final loader = widget.loadNearbySegments;
+    if (loader == null) return;
+    setState(() {
+      _loadingSegments = true;
+      _segmentLoadError = null;
+    });
+    try {
+      final segments = await loader();
+      if (!mounted) return;
+      setState(() {
+        if (segments.isNotEmpty) {
+          _applySegments(segments);
+        } else {
+          _applySegments(widget.fallbackSegments ?? kDefaultQuickSegments);
+          if (_segments.isEmpty) {
+            _segmentLoadError = 'Tidak ada ruas terdekat yang ditemukan.';
+          } else {
+            _segmentLoadError =
+                'Menampilkan pilihan cepat ruas wilayah terdekat.';
+          }
+        }
+        _loadingSegments = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _applySegments(widget.fallbackSegments ?? kDefaultQuickSegments);
+        _loadingSegments = false;
+        _segmentLoadError = _segments.isEmpty
+            ? 'Ruas terdekat tidak dapat dimuat: ${apiErrorMessage(error)}'
+            : 'Mode offline/darurat: menampilkan pilihan cepat ruas terdekat.';
+      });
+    }
+  }
+
+  String _segmentLabel(RouteSegment segment) {
+    final shortId = segment.segmentId.length >= 8
+        ? segment.segmentId.substring(0, 8).toUpperCase()
+        : segment.segmentId.toUpperCase();
+    final points = segment.geometry.lineString;
+    final meters = points.isEmpty
+        ? null
+        : points
+              .map(
+                (point) => const Distance().as(
+                  LengthUnit.Meter,
+                  widget.position,
+                  point,
+                ),
+              )
+              .reduce(math.min)
+              .round();
+    final name = segment.reason.trim().isEmpty ? shortId : segment.reason;
+    return meters == null ? name : '$name · ±$meters m';
   }
 
   @override
@@ -50,8 +238,16 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
   }
 
   Future<void> _submit() async {
+    if (_loadingSegments) return;
+    if (_segments.isEmpty && !_showManualInput) {
+      setState(() {
+        _errorMessage =
+            'Pilih ruas terdekat atau buka input ID ruas manual terlebih dahulu.';
+      });
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
-    final segmentId = widget.segments.isEmpty
+    final segmentId = _useManualInput
         ? _manualSegmentController.text.trim()
         : _selectedSegmentId;
     if (segmentId == null || segmentId.isEmpty) return;
@@ -101,9 +297,7 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
 
   @override
   Widget build(BuildContext context) {
-    final segments = widget.segments
-        .where((segment) => segment.segmentId.isNotEmpty)
-        .toList(growable: false);
+    final segments = _segments;
 
     return SafeArea(
       child: Padding(
@@ -187,7 +381,27 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
                   showSelectedIcon: false,
                 ),
                 const SizedBox(height: 16),
-                if (segments.isNotEmpty) ...[
+                if (_loadingSegments) ...[
+                  const Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Mencari ruas jalan terdekat dari lokasi Anda…',
+                          style: TextStyle(
+                            color: Color(0xFF475467),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (segments.isNotEmpty && !_showManualInput) ...[
                   const Text(
                     'RUAS YANG DILAPORKAN',
                     style: TextStyle(
@@ -199,6 +413,8 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
                   ),
                   const SizedBox(height: 7),
                   DropdownButtonFormField<String>(
+                    key: ValueKey('segments-${segments.length}'),
+                    isExpanded: true,
                     initialValue:
                         segments.any(
                           (item) => item.segmentId == _selectedSegmentId,
@@ -216,7 +432,7 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
                       return DropdownMenuItem(
                         value: segment.segmentId,
                         child: Text(
-                          '${segment.segmentId.substring(0, 8).toUpperCase()} · ${segment.status}',
+                          '${_segmentLabel(segment)} · ${segment.status}',
                           overflow: TextOverflow.ellipsis,
                         ),
                       );
@@ -225,7 +441,64 @@ class _SosReportModalState extends ConsumerState<SosReportModal> {
                         ? null
                         : (value) => setState(() => _selectedSegmentId = value),
                   ),
-                ] else ...[
+                ],
+                if (_segmentLoadError != null &&
+                    !_showManualInput &&
+                    !_loadingSegments) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(11, 8, 4, 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4E5),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _segmentLoadError!,
+                            style: const TextStyle(
+                              color: Color(0xFF704400),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        if (widget.loadNearbySegments != null)
+                          TextButton(
+                            onPressed: _sending ? null : _loadNearbySegments,
+                            child: const Text('Muat ulang'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (!_loadingSegments)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('sos-manual-toggle'),
+                      onPressed: _sending
+                          ? null
+                          : () => setState(
+                              () => _showManualInput = !_showManualInput,
+                            ),
+                      icon: Icon(
+                        _showManualInput
+                            ? Icons.list_alt_rounded
+                            : Icons.keyboard_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _showManualInput
+                            ? (segments.isNotEmpty
+                                  ? 'Pilih dari daftar ruas terdekat'
+                                  : 'Sembunyikan input ID manual')
+                            : 'Ruas tidak ada di daftar? Masukkan ID manual',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                if (_showManualInput && !_loadingSegments) ...[
                   const Text(
                     'ID RUAS',
                     style: TextStyle(

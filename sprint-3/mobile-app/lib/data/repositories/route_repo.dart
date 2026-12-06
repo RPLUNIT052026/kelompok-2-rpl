@@ -10,10 +10,15 @@ class RouteRepository {
   Future<EvacuationResponse> getEvacuationRoutes({
     required double latitude,
     required double longitude,
+    bool trackLoad = false,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       'routes/evacuation',
-      queryParameters: {'lat': latitude, 'lng': longitude},
+      queryParameters: {
+        'lat': latitude,
+        'lng': longitude,
+        'track_load': trackLoad,
+      },
     );
     return EvacuationResponse.fromJson(response.data!);
   }

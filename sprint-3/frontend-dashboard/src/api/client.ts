@@ -58,7 +58,8 @@ export async function fetchEvacuationRoutes(
 ): Promise<EvacuationResponse> {
   const { data } = await apiClient.get<EvacuationResponse>(
     '/routes/evacuation',
-    { params: { lat, lng } },
+    // Dashboard hanya memantau (read-only): jangan menambah pengguna_aktif (BUG-01).
+    { params: { lat, lng, track_load: false } },
   )
   return data
 }

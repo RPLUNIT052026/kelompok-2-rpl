@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/api_client.dart';
 import '../../core/config.dart';
 import '../../core/providers.dart';
+import '../../data/models/evacuation_response.dart';
 import '../../data/models/hazard_response.dart';
 import '../../data/models/navigation_session.dart';
 import '../widgets/hazard_map_layers.dart';
@@ -66,10 +67,25 @@ class _HazardMapScreenState extends ConsumerState<HazardMapScreen> {
         .getEvacuationRoutes(
           latitude: origin.latitude,
           longitude: origin.longitude,
+          trackLoad: true,
         );
     final session = NavigationSession(origin: origin, response: response);
     _lastSession = session;
     return session;
+  }
+
+  Future<List<RouteSegment>> _fetchNearbySegments(LatLng position) async {
+    final response = await ref
+        .read(routeRepositoryProvider)
+        .getEvacuationRoutes(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          trackLoad: false,
+        );
+    return NavigationSession(
+      origin: position,
+      response: response,
+    ).reportableSegments;
   }
 
   Future<void> _findRoute() async {
@@ -118,6 +134,9 @@ class _HazardMapScreenState extends ConsumerState<HazardMapScreen> {
           deviceId: deviceId,
           position: position,
           segments: segments,
+          loadNearbySegments: segments.isEmpty
+              ? () => _fetchNearbySegments(position)
+              : null,
         ),
       );
     } catch (error) {

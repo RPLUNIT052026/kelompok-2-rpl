@@ -17,6 +17,8 @@ export function useDigitalTwin(rw: RWOption) {
     retry: 1,
   })
 
+  // Polling 30 detik memakai mode read-only (track_load=false) sehingga
+  // tidak memutasi beban segmen di backend (BUG-01).
   const routes = useQuery({
     queryKey: ['evacuation-routes', rw.id],
     queryFn: () => fetchEvacuationRoutes(rw.lat, rw.lng),

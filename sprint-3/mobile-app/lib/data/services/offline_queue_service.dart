@@ -20,12 +20,16 @@ class OfflineQueueStatus {
     required this.isSyncing,
     required this.queuedCount,
     required this.lastError,
+    this.discardedCount = 0,
   });
 
   final bool isOnline;
   final bool isSyncing;
   final int queuedCount;
   final String? lastError;
+
+  /// Jumlah laporan yang dikeluarkan dari antrean karena error permanen.
+  final int discardedCount;
 }
 
 class QueueSubmitResult {
@@ -68,6 +72,7 @@ class OfflineQueueService {
   late OfflineQueueStatus _status;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _started = false;
+  int _discardedCount = 0;
 
   OfflineQueueStatus get currentStatus => _status;
 
@@ -110,14 +115,17 @@ class OfflineQueueService {
     if (!_status.isOnline || _status.isSyncing || _box.isEmpty) return 0;
     _publish(isSyncing: true, clearError: true);
     var sentCount = 0;
+    // Pesan kegagalan permanen terakhir dipertahankan untuk umpan balik UI
+    // meskipun item valid berikutnya berhasil dikirim (BUG-07).
+    String? permanentError;
 
     for (final key in _box.keys.toList()) {
       final serialized = _box.get(key);
       if (serialized == null) {
-        _publish(
-          lastError: 'Laporan antrean $key tidak memiliki data tersimpan.',
-        );
-        break;
+        permanentError =
+            'Laporan antrean $key tidak memiliki data tersimpan dan dikeluarkan dari antrean.';
+        await _discard(key, permanentError);
+        continue;
       }
 
       try {
@@ -127,33 +135,57 @@ class OfflineQueueService {
         await _repository.submitReport(payload);
         await _box.delete(key);
         sentCount++;
-        _publish(clearError: true);
+        _publish(lastError: permanentError, clearError: permanentError == null);
       } on DioException catch (error) {
         if (isNetworkFailure(error)) {
           _publish(
             isOnline: false,
             lastError: 'Sinkronisasi tertunda: ${apiErrorMessage(error)}',
           );
-        } else {
-          _publish(
-            lastError:
-                'Laporan antrean gagal diterima API: ${apiErrorMessage(error)}',
-          );
+          break;
         }
-        break;
-      } on FormatException catch (error) {
+        if (isPermanentClientError(error)) {
+          // 4xx permanen (mis. 404/422): item tidak akan pernah diterima,
+          // keluarkan agar tidak memblokir laporan valid di belakangnya.
+          permanentError =
+              'Laporan antrean ditolak API (HTTP ${error.response?.statusCode}) '
+              'dan dikeluarkan dari antrean: ${apiErrorMessage(error)}';
+          await _discard(key, permanentError);
+          continue;
+        }
+        // 5xx / 408 / 429: gangguan sementara di server, coba lagi nanti.
         _publish(
-          lastError: 'Data laporan antrean tidak valid: ${error.message}',
+          lastError:
+              'Laporan antrean gagal diterima API: ${apiErrorMessage(error)}',
         );
         break;
+      } on FormatException catch (error) {
+        permanentError =
+            'Data laporan antrean tidak valid dan dikeluarkan: ${error.message}';
+        await _discard(key, permanentError);
       } on TypeError catch (error) {
-        _publish(lastError: 'Format laporan antrean tidak sesuai: $error');
-        break;
+        permanentError =
+            'Format laporan antrean tidak sesuai dan dikeluarkan: $error';
+        await _discard(key, permanentError);
       }
     }
 
     _publish(isSyncing: false);
     return sentCount;
+  }
+
+  /// Mengembalikan `true` untuk HTTP 4xx yang tidak layak di-retry.
+  static bool isPermanentClientError(DioException error) {
+    final statusCode = error.response?.statusCode;
+    if (statusCode == null) return false;
+    if (statusCode == 408 || statusCode == 429) return false;
+    return statusCode >= 400 && statusCode < 500;
+  }
+
+  Future<void> _discard(dynamic key, String message) async {
+    await _box.delete(key);
+    _discardedCount++;
+    _publish(lastError: message);
   }
 
   Future<void> dispose() async {
@@ -185,6 +217,7 @@ class OfflineQueueService {
       isSyncing: isSyncing ?? _status.isSyncing,
       queuedCount: _box.length,
       lastError: clearError ? null : lastError ?? _status.lastError,
+      discardedCount: _discardedCount,
     );
     if (!_statusController.isClosed) _statusController.add(_status);
   }
