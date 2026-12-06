@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     operator_api_token: str = ""
     operator_user_id: UUID | None = None
     auth_jwt_secret: str = ""
+    cron_secret: str = ""
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     model_config = SettingsConfigDict(

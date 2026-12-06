@@ -368,13 +368,14 @@ class DataAggregator:
         logger.warning("Discarded invalid %s hazard payload entry", source.upper())
 
     async def fallbackToCache(self, source: str) -> dict[str, Any] | None:
+        """Tandai hanya sumber yang gagal sebagai degraded dan kembalikan cache-nya.
+
+        Penandaan kedaluwarsa global (RW & ``cache:meta:data_kedaluwarsa``)
+        diputuskan di ``run_cycle`` setelah seluruh sumber dievaluasi, sehingga
+        kegagalan parsial tidak menimpa data segar dari sumber lain (BUG-02).
+        """
         cached = self.redis.get(f"cache:{source}:payload")
-        for rw in self.db.scalars(select(RW)).all():
-            rw.data_kedaluwarsa = True
-        self.db.commit()
-        self.redis.set("cache:meta:data_kedaluwarsa", "true")
         self.redis.set(f"cache:{source}:status", "degraded")
-        self.redis.set("aggregator:status", "degraded")
         if cached is None:
             return None
         try:
@@ -395,14 +396,26 @@ class DataAggregator:
             self._persist_payload(source, payload)
             statuses[source] = "ok"
 
-        degraded = any(status != "ok" for status in statuses.values())
+        degraded_sources = [source for source, status in statuses.items() if status != "ok"]
+        degraded = bool(degraded_sources)
+        # Data dianggap kedaluwarsa hanya jika TIDAK ada satu pun sumber yang
+        # berhasil diperbarui pada siklus ini. Kegagalan parsial tetap terlihat
+        # melalui aggregator:status, cache:{source}:status, dan
+        # cache:meta:sumber_kedaluwarsa.
+        all_failed = len(degraded_sources) == len(statuses)
         self.redis.set("aggregator:status", "degraded" if degraded else "ok")
-        self.redis.set("cache:meta:data_kedaluwarsa", "true" if degraded else "false")
-        self.db.execute(
-            update(RW).values(data_kedaluwarsa=degraded)
-        )
-        if not degraded:
-            self.db.execute(update(RW).values(data_diperbarui=datetime.now(timezone.utc)))
+        self.redis.set("cache:meta:data_kedaluwarsa", "true" if all_failed else "false")
+        self.redis.set("cache:meta:sumber_kedaluwarsa", ",".join(degraded_sources))
+        if all_failed:
+            for rw in self.db.scalars(select(RW)).all():
+                rw.data_kedaluwarsa = True
+            self.db.execute(update(RW).values(data_kedaluwarsa=True))
+        else:
+            self.db.execute(
+                update(RW).values(
+                    data_kedaluwarsa=False, data_diperbarui=datetime.now(timezone.utc)
+                )
+            )
         self.db.commit()
         return statuses
 

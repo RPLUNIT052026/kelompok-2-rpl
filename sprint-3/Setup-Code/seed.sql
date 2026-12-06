@@ -56,6 +56,10 @@ VALUES
     ('b7a6c5d4-0000-0000-0000-000000000031', '3f0c6b1e-0000-0000-0000-000000000001',
      ST_GeomFromText('LINESTRING(97.9672 4.4688, 97.9668 4.4698)', 4326),
      120.0, 1.4, 400, 80, 'AMAN', FALSE, 'Jl. Gampong Jawa — zona simulasi WASPADA'),
+    -- BUG-05: sambungan jalur utama dari ujung segmen 0031 ke Lapangan Merdeka.
+    ('b7a6c5d4-0000-0000-0000-000000000037', '3f0c6b1e-0000-0000-0000-000000000001',
+     ST_GeomFromText('LINESTRING(97.9668 4.4698, 97.9664134 4.4708906)', 4326),
+     128.0, 1.4, 400, 70, 'AMAN', FALSE, 'Jl. Gampong Jawa — sambungan Lapangan Merdeka'),
     ('b7a6c5d4-0000-0000-0000-000000000032', '3f0c6b1e-0000-0000-0000-000000000001',
      ST_GeomFromText('LINESTRING(97.9683 4.4683, 97.9692 4.4675)', 4326),
      135.0, 1.4, 400, 200, 'AMAN', FALSE, 'Jalur B — alternatif menuju pusat kota'),

@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.v1.admin_aggregator import router as admin_aggregator_router
 from app.api.v1.admin_reports import router as admin_reports_router
 from app.api.v1.admin_routes import router as admin_routes_router
 from app.api.v1.devices import router as devices_router
@@ -17,4 +18,5 @@ router.include_router(health_router)
 router.include_router(reports_router)
 router.include_router(admin_reports_router)
 router.include_router(admin_routes_router)
+router.include_router(admin_aggregator_router)
 router.include_router(twin_router)

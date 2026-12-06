@@ -151,3 +151,92 @@ def test_bmkg_parser_normalizes_date_and_prototype_rainfall_thresholds():
     assert normalized[0]["level_bahaya"].value == "WASPADA"
     assert normalized[0]["waktu_data"].isoformat() == "2026-09-29T08:00:00+00:00"
     assert normalized[1]["level_bahaya"].value == "SIAGA"
+
+
+def test_partial_failure_keeps_fresh_source_and_does_not_mark_all_stale():
+    """BUG-02 / TC-AGG-04: BMKG ok + USGS timeout tidak boleh menandai data global kedaluwarsa."""
+
+    class RecordingSession(FakeSession):
+        def __init__(self):
+            super().__init__()
+            self.rw_updates = []
+
+        def execute(self, statement):
+            if str(statement).lower().startswith("update rw"):
+                compiled = statement.compile()
+                self.rw_updates.append(
+                    {key: value for key, value in compiled.params.items()}
+                )
+            return super().execute(statement)
+
+    def handler(request):
+        if request.url.path == "/usgs":
+            raise httpx.ReadTimeout("mock usgs timeout")
+        if request.url.path == "/quake":
+            return httpx.Response(
+                200,
+                json={
+                    "Infogempa": {
+                        "gempa": {
+                            "Coordinates": "4.4683,97.9683",
+                            "Magnitude": "5.2",
+                            "DateTime": "2026-09-29T08:00:00Z",
+                            "Potensi": "Tidak berpotensi tsunami",
+                        }
+                    }
+                },
+            )
+        return httpx.Response(200, json={"data": []})
+
+    async def no_wait(_):
+        return None
+
+    async def run():
+        db = RecordingSession()
+        db.rw.data_kedaluwarsa = True
+        redis = FakeRedis()
+        redis.set("cache:usgs:payload", '{"features": []}')
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            statuses = await DataAggregator(
+                db, redis, _settings(), http_client=client, sleep=no_wait
+            ).run_cycle()
+        return db, redis, statuses
+
+    db, redis, statuses = asyncio.run(run())
+    assert statuses == {"bmkg": "ok", "usgs": "degraded"}
+    assert len(db.merged) == 1
+    assert redis.get("cache:bmkg:status") == "ok"
+    assert redis.get("cache:bmkg:updated_at") is not None
+    assert redis.get("cache:usgs:status") == "degraded"
+    assert redis.get("cache:meta:data_kedaluwarsa") == "false"
+    assert redis.get("cache:meta:sumber_kedaluwarsa") == "usgs"
+    assert redis.get("aggregator:status") == "degraded"
+    assert db.rw_updates[-1]["data_kedaluwarsa"] is False
+    assert "data_diperbarui" in db.rw_updates[-1]
+
+
+def test_refresh_endpoint_requires_auth_and_runs_cycle(api_client, api_state, monkeypatch):
+    from app.api.v1 import admin_aggregator
+    from app.core import auth
+
+    settings = Settings(cron_secret="cron-secret-test", operator_api_token="")
+    monkeypatch.setattr(admin_aggregator, "get_settings", lambda: settings)
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+
+    async def fake_cycle(self):
+        return {"bmkg": "ok", "usgs": "degraded"}
+
+    monkeypatch.setattr(admin_aggregator.DataAggregator, "run_cycle", fake_cycle)
+    client = api_client
+
+    assert client.post("/v1/admin/aggregator/refresh").status_code == 401
+    response = client.get(
+        "/v1/admin/aggregator/refresh",
+        headers={"Authorization": "Bearer cron-secret-test"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "pemicu": "cron",
+        "sumber": {"bmkg": "ok", "usgs": "degraded"},
+        "data_kedaluwarsa": False,
+    }

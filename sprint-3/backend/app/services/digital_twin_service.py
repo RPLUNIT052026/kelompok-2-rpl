@@ -13,6 +13,9 @@ from app.models.enums import LevelBahaya, RoadReportStatus, RoadReportTipe, Road
 from app.schemas.twin import DigitalTwinResponse
 
 _ACTIVE_HAZARDS = (LevelBahaya.WASPADA, LevelBahaya.SIAGA, LevelBahaya.AWAS)
+# Jenis hazard BMKG yang mewakili intensitas hujan. 'hujan_lebat' dipakai oleh
+# seed.sql (RW 06) sehingga wajib disertakan agar estimasi genangan konsisten (BUG-06).
+RAINFALL_HAZARD_TYPES = ("cuaca_ekstrem", "curah_hujan", "hujan_lebat")
 _CLOSED_SEGMENTS = (
     RoadSegmentStatus.TERTUTUP_SEMENTARA,
     RoadSegmentStatus.TERTUTUP,
@@ -62,7 +65,7 @@ class DigitalTwinService:
             select(func.max(Hazard.tingkat_bahaya)).where(
                 Hazard.rw_id == rw_id,
                 Hazard.sumber == "BMKG",
-                Hazard.jenis.in_(("cuaca_ekstrem", "curah_hujan")),
+                Hazard.jenis.in_(RAINFALL_HAZARD_TYPES),
                 Hazard.level_bahaya.in_(_ACTIVE_HAZARDS),
             )
         )

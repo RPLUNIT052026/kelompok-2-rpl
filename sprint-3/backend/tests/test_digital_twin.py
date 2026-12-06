@@ -38,3 +38,35 @@ def test_twin_refreshes_closed_road_count_after_manual_block(
 
     assert twin_response.status_code == 200
     assert twin_response.json()["ruas_tertutup"] == 1
+
+
+def test_twin_rainfall_query_includes_seed_hujan_lebat(api_client, api_state, operator_headers):
+    """BUG-06 / TC-DTW-03: hazard RW 06 di seed.sql memakai jenis 'hujan_lebat'."""
+    from sqlalchemy.dialects import postgresql
+
+    db = Sprint3BSession()
+    rainfall_queries = []
+    original_scalar = db.scalar
+
+    def recording_scalar(statement):
+        sql = str(statement).lower()
+        if "max(hazard.tingkat_bahaya)" in sql:
+            compiled = statement.compile(
+                dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+            )
+            rainfall_queries.append(str(compiled))
+        return original_scalar(statement)
+
+    db.scalar = recording_scalar
+    db.rainfall_max = 3.5
+    db.correction_report_count = 0
+    api_state.db = db
+
+    response = api_client.get(f"/v1/twin/{RW_ID}", headers=operator_headers)
+
+    assert response.status_code == 200
+    assert rainfall_queries, "rainfall query tidak dieksekusi"
+    assert "'hujan_lebat'" in rainfall_queries[0]
+    assert "'cuaca_ekstrem'" in rainfall_queries[0]
+    assert "'curah_hujan'" in rainfall_queries[0]
+    assert response.json()["tinggi_genangan_cm"] == 35.0

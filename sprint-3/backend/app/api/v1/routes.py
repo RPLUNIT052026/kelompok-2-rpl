@@ -12,10 +12,17 @@ router = APIRouter(prefix="/routes", tags=["routes"])
 def get_evacuation_routes(
     lat: float = Query(..., ge=-90, le=90),
     lng: float = Query(..., ge=-180, le=180),
+    track_load: bool = Query(
+        False,
+        description=(
+            "Set true hanya saat warga mengaktifkan navigasi. Default false "
+            "(read-only) agar polling dashboard/preview tidak menambah beban segmen."
+        ),
+    ),
     db: Session = Depends(get_db),
 ) -> EvacuationResponse:
     try:
-        payload = RoutingEngine(db).get_evacuation_routes(lat, lng)
+        payload = RoutingEngine(db).get_evacuation_routes(lat, lng, track_load=track_load)
     except LookupError as exc:
         raise HTTPException(
             status_code=404,

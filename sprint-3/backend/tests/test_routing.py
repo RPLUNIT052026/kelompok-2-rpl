@@ -78,12 +78,72 @@ def test_anti_bottleneck_selects_lowest_load_alternative():
     db = RoutingSession([saturated_a, saturated_b, alternate_a, alternate_b])
     db.rw.titik_kumpul = from_shape(Point(*destination), srid=4326)
 
-    result = RoutingEngine(db).get_evacuation_routes(4.4683, 97.9683)
+    result = RoutingEngine(db).get_evacuation_routes(4.4683, 97.9683, track_load=True)
 
     assert len(result["rute"]) == 2
     assert result["rute"][0]["utama"] is False
     assert result["rute"][1]["utama"] is True
     assert alternate_a.pengguna_aktif == 11
+
+
+def _saturated_network():
+    origin = (97.9683, 4.4683)
+    destination = (97.9664134, 4.4708906)
+    saturated_middle = (97.9672, 4.469)
+    alternate_middle = (97.9692, 4.4675)
+    segments = [
+        _segment(40, origin, saturated_middle, 100, 90),
+        _segment(41, saturated_middle, destination, 100, 85),
+        _segment(42, origin, alternate_middle, 300, 10),
+        _segment(43, alternate_middle, destination, 300, 10),
+    ]
+    db = RoutingSession(segments)
+    db.rw.titik_kumpul = from_shape(Point(*destination), srid=4326)
+    return db, segments
+
+
+def test_read_only_routing_does_not_mutate_active_users():
+    """BUG-01 / TC-RTE-04: polling dashboard tidak boleh menambah pengguna_aktif."""
+    db, segments = _saturated_network()
+    before = [segment.pengguna_aktif for segment in segments]
+
+    for _ in range(3):
+        result = RoutingEngine(db).get_evacuation_routes(4.4683, 97.9683)
+        assert result["rute"][1]["utama"] is True
+
+    assert [segment.pengguna_aktif for segment in segments] == before
+    assert db.commits == 0
+
+
+def test_explicit_navigation_tracks_load_once_per_activation():
+    db, segments = _saturated_network()
+
+    RoutingEngine(db).get_evacuation_routes(4.4683, 97.9683, track_load=True)
+    RoutingEngine(db).get_evacuation_routes(4.4683, 97.9683)
+
+    assert segments[2].pengguna_aktif == 11
+    assert segments[3].pengguna_aktif == 11
+    assert db.commits == 1
+
+
+def test_routes_endpoint_defaults_to_read_only(api_client, monkeypatch):
+    from app.api.v1 import routes as routes_module
+
+    captured = {}
+
+    def fake_routes(self, lat, lng, track_load=False):
+        captured["track_load"] = track_load
+        return RoutingEngine._vertical_evacuation(lat, lng)
+
+    monkeypatch.setattr(routes_module.RoutingEngine, "get_evacuation_routes", fake_routes)
+
+    api_client.get("/v1/routes/evacuation", params={"lat": 4.4683, "lng": 97.9683})
+    assert captured["track_load"] is False
+    api_client.get(
+        "/v1/routes/evacuation",
+        params={"lat": 4.4683, "lng": 97.9683, "track_load": "true"},
+    )
+    assert captured["track_load"] is True
 
 
 def test_all_unsafe_segments_returns_vertical_evacuation():

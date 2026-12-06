@@ -41,7 +41,15 @@ class RoutingEngine:
     def invalidate_routes(db: Session, rw_id: uuid.UUID) -> None:
         db.execute(delete(EvacuationRoute).where(EvacuationRoute.rw_id == rw_id))
 
-    def get_evacuation_routes(self, lat: float, lng: float) -> dict[str, Any]:
+    def get_evacuation_routes(
+        self, lat: float, lng: float, track_load: bool = False
+    ) -> dict[str, Any]:
+        """Hitung rute evakuasi.
+
+        ``track_load`` hanya boleh ``True`` ketika warga secara eksplisit
+        mengaktifkan navigasi. Mode default bersifat read-only sehingga polling
+        dashboard / preview rute tidak memutasi ``pengguna_aktif`` (BUG-01).
+        """
         point = func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326)
         rw = self.db.scalar(select(RW).where(func.ST_Contains(RW.batas_wilayah, point)))
         if rw is None:
@@ -94,9 +102,10 @@ class RoutingEngine:
 
         for index, candidate in enumerate(candidates):
             candidate["utama"] = index == main_index
-        for segment in candidates[main_index]["segments"]:
-            segment.pengguna_aktif += 1
-        self.db.commit()
+        if track_load:
+            for segment in candidates[main_index]["segments"]:
+                segment.pengguna_aktif += 1
+            self.db.commit()
 
         return {
             "asal": {"lat": lat, "lng": lng},
