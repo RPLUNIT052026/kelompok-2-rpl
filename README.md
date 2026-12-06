@@ -19,7 +19,7 @@
 
 Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor fisik. Sistem dirancang dengan **Model Spiral** yang berfokus pada mitigasi risiko *critical-safety*. Digital Twin juga sepenuhnya **software-based, tanpa sensor fisik/IoT**; estimasi tinggi genangan bersumber dari curah hujan BMKG, laporan warga, atau input manual Operator BPBD.
 
-> **Status:** Implementasi Sprint 3 tersedia: backend FastAPI, dashboard operator React, dan aplikasi warga Flutter. Infrastruktur database dan prototipe aggregator Siklus 1 tersimpan di `sprint-3/Setup-Code/`. Validasi lokal mencakup pytest backend, build dashboard, serta analyze dan test mobile; deployment produksi dan integrasi notifikasi FCM/APNs belum diklaim siap.
+> **Status:** Sprint 4 (*System Testing, Validation, Refinement, and Demonstration*) telah diselesaikan. Seluruh *source code* aplikasi berada di `sprint-3/` (`backend/`, `frontend-dashboard/`, `mobile-app/`, dan `Setup-Code/`), sementara dokumentasi audit, kasus uji, log eksekusi (`27 PASS / 0 FAIL / 7 BLOCKED` akibat Docker lokal tidak aktif), register perbaikan 7 bug (`BUG-01` s.d. `BUG-07` seluruhnya `FIXED`), laporan akhir, dan panduan demonstrasi tersimpan di `sprint-4/`. Integrasi notifikasi push FCM/APNs tetap berstatus stub (`notification_stub.py`) dan belum diklaim siap produksi.
 
 ---
 
@@ -28,7 +28,7 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 ### Dokumen Utama & Proposal
 
 - [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md) — Ringkasan teknis untuk konteks pengembangan.
-- [Rencana Sprint](./docs/plans/) — Dokumen rencana internal Sprint 3 dan sinkronisasi.
+- [Initial Technical Audit](./docs/technical-audit/INITIAL-TECHNICAL-AUDIT.md) — Audit teknis awal baseline Sprint 3 menuju Sprint 4.
 - [Proposal Proyek](./docs/PROPOSAL.md) — Tujuan, kebutuhan, arsitektur, risiko, dan roadmap.
 - [Slide Presentasi](./docs/Kelompok%202.pdf) — Materi presentasi kelompok.
 
@@ -50,17 +50,44 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 - [Sequence Diagram](./sprint-2/SEQUENCE-DIAGRAM.md)
 - [State Diagram](./sprint-2/STATE-DIAGRAM.md)
 
-### Artefak Sprint 3 (`sprint-3/`, `backend/`, `frontend-dashboard/`, `mobile-app/`)
+### Artefak Sprint 3 (`sprint-3/`)
 
+- [Panduan Ringkas & Tautan Sprint 3](./sprint-3/README.md)
 - [Docker Compose PostgreSQL/PostGIS & Redis](./sprint-3/Setup-Code/docker-compose.yml)
 - [Skema Database PostGIS (`schema.sql`)](./sprint-3/Setup-Code/schema.sql)
 - [Data Seed Lokal (`seed.sql`)](./sprint-3/Setup-Code/seed.sql)
 - [Prototipe Aggregator BMKG Siklus 1](./sprint-3/Setup-Code/aggregator/fetch_bmkg.py)
 - [Unit Test Parser](./sprint-3/Setup-Code/aggregator/test_parse.py)
 - [Panduan Setup dan Pengujian](./sprint-3/Setup-Code/README.md)
-- [Backend API (Python FastAPI)](./backend/)
-- [Web Dashboard BPBD (React + Leaflet)](./frontend-dashboard/)
-- [Mobile App Warga (Flutter)](./mobile-app/)
+- [Backend API (Python FastAPI)](./sprint-3/backend/)
+- [Web Dashboard BPBD (React + Leaflet)](./sprint-3/frontend-dashboard/)
+- [Mobile App Warga (Flutter)](./sprint-3/mobile-app/)
+
+### Artefak Sprint 4 (`sprint-4/`)
+
+- [Laporan Akhir Sprint 4 (`SPRINT-4-REPORT.md`)](./sprint-4/SPRINT-4-REPORT.md)
+- [Rencana Eksekusi Sprint 4 (`SPRINT-4-PLAN.md`)](./sprint-4/planning/SPRINT-4-PLAN.md)
+- [Master Test Cases (`TEST-CASES-MASTER.md`)](./sprint-4/test-cases/TEST-CASES-MASTER.md)
+- [Log Eksekusi Pengujian (`TEST-EXECUTION-LOG.md`)](./sprint-4/test-results/TEST-EXECUTION-LOG.md)
+- [Register Temuan & Perbaikan Bug (`BUG-REPORT.md`)](./sprint-4/bug-reports/BUG-REPORT.md)
+- [Panduan & Checklist Demonstrasi (`DEMO-CHECKLIST.md`)](./sprint-4/validation/DEMO-CHECKLIST.md)
+
+---
+
+## 🔁 Penyempurnaan Sprint 3 → Sprint 4
+
+Seluruh proses pengujian sistem, validasi, perbaikan bug, dan penyelarasan dokumentasi terdokumentasi di direktori [`sprint-4/`](./sprint-4/):
+
+- **Perbaikan 7 Bug Terverifikasi Regresi ([`BUG-REPORT.md`](./sprint-4/bug-reports/BUG-REPORT.md)):**
+  - `BUG-01`: Pemisahan mode *read-only* (`track_load=false` default) vs aktivasi navigasi eksplisit (`track_load=true`) pada `GET /v1/routes/evacuation` agar polling Dashboard BPBD tidak memutasi `pengguna_aktif`.
+  - `BUG-02`: Penanganan *partial failure* pada `DataAggregator` (status kedaluwarsa per sumber tanpa menandai data segar sebagai basi) serta endpoint refresh serverless `GET/POST /v1/admin/aggregator/refresh`.
+  - `BUG-03`: Pemuatan otomatis segmen jalan terdekat & *quick-pick* wilayah pada `SosReportModal` mobile agar warga tidak perlu mengetik UUID manual saat darurat.
+  - `BUG-04`: Sinkronisasi seluruh tautan direktori `README.md`, `PROJECT_OVERVIEW.md`, dan header `sprint-3/Setup-Code/schema.sql`.
+  - `BUG-05`: Penyambungan segmen `0037` pada graf jalur utama RW 05 di `seed.sql` menuju titik kumpul Lapangan Merdeka.
+  - `BUG-06`: Penyelarasan filter `RAINFALL_HAZARD_TYPES` pada `DigitalTwinService` agar mencakup `'hujan_lebat'` dari `seed.sql` RW 06.
+  - `BUG-07`: Pencegahan *head-of-line blocking* (*poison pill*) pada `OfflineQueueService.flush()` saat menerima error klien permanen `4xx` atau payload rusak.
+- **Ringkasan Hasil Uji ([`TEST-EXECUTION-LOG.md`](./sprint-4/test-results/TEST-EXECUTION-LOG.md)):** `27 PASS / 0 FAIL / 7 BLOCKED` (7 skenario *blocked* murni karena Docker/PostGIS/Redis lokal tidak aktif saat pengujian CLI), dengan `33 passed` pytest backend, `10 passed` pytest aggregator CLI, `0 errors/warnings` lint & build React dashboard, serta `8 passed` Flutter test & `No issues found` pada `flutter analyze`.
+- **Kesiapan Demonstrasi:** Panduan demonstrasi berurutan yang dapat diulang tersedia di [`sprint-4/validation/DEMO-CHECKLIST.md`](./sprint-4/validation/DEMO-CHECKLIST.md) dan rekapitulasi akhir di [`sprint-4/SPRINT-4-REPORT.md`](./sprint-4/SPRINT-4-REPORT.md).
 
 ---
 
@@ -98,7 +125,8 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 |---|---|---|
 | **Sprint 1 — Siklus Spiral 1** | **Selesai — Analisis/desain dan prototipe terbatas** | Rancangan kebutuhan awal dan aggregator BMKG dengan parsing, retry, cache lokal, dan unit test offline. |
 | **Sprint 2 — Siklus Spiral 2** | **Selesai — Pemodelan dan sinkronisasi desain** | Context/use case/class/sequence/state diagrams, kontrak API dan model data target. |
-| **Sprint 3 — Siklus Spiral 3** | **Implementasi prototipe — validasi lokal** | Tahap 3A/3B: API, worker, PostGIS/Redis, routing, Digital Twin, dashboard BPBD, aplikasi Flutter dan antrean SOS offline. Load test dan integrasi push produksi masih perlu diverifikasi. |
+| **Sprint 3 — Siklus Spiral 3** | **Selesai — Implementasi prototipe** | Tahap 3A/3B: API, worker, PostGIS/Redis, routing, Digital Twin, dashboard BPBD, aplikasi Flutter dan antrean SOS offline pada `sprint-3/`. |
+| **Sprint 4 — Siklus Spiral 4** | **Selesai — Pengujian, perbaikan bug & dokumentasi akhir** | Audit teknis, 34 kasus uji (`27 PASS / 0 FAIL / 7 BLOCKED`), perbaikan & regresi 7 bug (`BUG-01`–`BUG-07`), sinkronisasi dokumentasi, laporan akhir (`sprint-4/SPRINT-4-REPORT.md`), dan panduan demonstrasi (`sprint-4/validation/DEMO-CHECKLIST.md`). |
 
 Estimasi proyek pada [Function Point Analysis](./sprint-1/FUNCTION-POINT.md): **132 UFP**, **158,40 AFP**, sekitar **6.336 LOC**, **950,4 jam-orang**, atau sekitar **13,2 minggu**.
 

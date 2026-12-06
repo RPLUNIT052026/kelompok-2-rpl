@@ -1,6 +1,6 @@
 -- ============================================================================
 -- HyperEvac System — PostgreSQL + PostGIS DDL (SRID 4326 / WGS 84)
--- Lokasi kanonik: docs/Setup-Code/schema.sql
+-- Lokasi kanonik: sprint-3/Setup-Code/schema.sql
 -- Acuan: sprint-2/CLASS-DAN-DATABASE.md & sprint-1/API-SPEC.md
 -- ============================================================================
 
