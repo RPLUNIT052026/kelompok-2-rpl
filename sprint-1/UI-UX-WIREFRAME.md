@@ -39,20 +39,20 @@ Web Dashboard (Kanan): Tampilan layar sentral BPBD untuk memantau Digital Twin d
 | Web BPBD — kendali ruas | Modal blokir/buka ruas dengan input alasan | US-08 | `POST /v1/admin/routes/block`; `DELETE /v1/admin/routes/block/{segment_id}` |
 | Monitoring Console | Status PostGIS/Redis, health dan usia cache BMKG/USGS | US-10 | `GET /v1/health` |
 
-## 3. Checklist State Antarmuka Wajib (Acuan Sprint 3)
+## 3. Antarmuka
 
 ### Mobile App Warga
 
-- [ ] Tampilkan banner jika `data_kedaluwarsa: true` dan atribusi `Sumber: BMKG` pada data yang relevan.
-- [ ] Bedakan poligon bahaya: `WASPADA` kuning, `SIAGA` oranye, dan `AWAS` merah; tampilkan titik kumpul.
-- [ ] Tampilkan rute utama dan alternatif beserta status/beban, serta alert saat rute dialihkan.
-- [ ] Sediakan layar fallback **Evakuasi Vertikal** ketika tidak ditemukan rute aman.
+- [ ] Banner jika `data_kedaluwarsa: true` dan atribusi `Sumber: BMKG` pada data yang relevan.
+- [ ] Poligon bahaya: `WASPADA` kuning, `SIAGA` oranye, dan `AWAS` merah; tampilkan titik kumpul.
+- [ ] Tampilan rute utama dan alternatif beserta status/beban, serta alert saat rute dialihkan.
+- [ ] Layar fallback **Evakuasi Vertikal** ketika tidak ditemukan rute aman.
 - [ ] Tampilkan indikator **Offline Queue** untuk laporan SOS yang menunggu koneksi.
 - [ ] Dukung registrasi token perangkat untuk push notification.
 
 ### Web Dashboard BPBD
 
-- [ ] Sediakan filter RW dan tampilan Live Digital Twin: `tinggi_genangan_cm`, ruas tertutup, dan `estimasi_warga_terdampak`.
-- [ ] Sediakan tabel antrean laporan dengan `skor_kepercayaan` serta aksi Terima/Tolak.
-- [ ] Sediakan modal blokir/buka ruas manual dengan input `alasan` dan status ruas yang jelas.
-- [ ] Tampilkan penanda usia data/cache agar Operator dapat membedakan data aktual dan fallback.
+- [ ] filter RW dan tampilan Live Digital Twin: `tinggi_genangan_cm`, ruas tertutup, dan `estimasi_warga_terdampak`.
+- [ ] Tabel antrean laporan dengan `skor_kepercayaan` serta aksi Terima/Tolak.
+- [ ] Modal blokir/buka ruas manual dengan input `alasan` dan status ruas yang jelas.
+- [ ] Tampilan penanda usia data/cache agar Operator dapat membedakan data aktual dan fallback.
