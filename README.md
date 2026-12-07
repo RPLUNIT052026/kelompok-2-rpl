@@ -42,7 +42,6 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 - [Spesifikasi REST API](./sprint-1/API-SPEC.md)
 - [Deployment Architecture](./sprint-1/DEPLOYMENT.md)
 - [UI/UX Wireframe](./sprint-1/UI-UX-WIREFRAME.md)
-- [Draft UI/UX HyperEvac System — Figma (Anyone with the link can view)](https://www.figma.com/design/SJ9ei6Ugh7DRisANh5q4xP/HyperEvac-System)
 
 ### Artefak Sprint 2 (`sprint-2/`)
 
