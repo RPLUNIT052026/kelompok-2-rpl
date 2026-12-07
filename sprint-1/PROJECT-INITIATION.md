@@ -26,10 +26,6 @@ Informasi peringatan bencana yang berskala luas belum selalu membantu warga mene
 3. Membantu Operator BPBD/Tim SAR memantau kondisi wilayah, meninjau laporan warga, serta mengelola status ruas jalan melalui dashboard.
 4. Menyediakan informasi status layanan dan kesegaran data agar batasan maupun sumber informasi dapat diketahui pengguna.
 
-### Solusi yang Diusulkan
-
-HyperEvac adalah prototipe yang menggabungkan API publik BMKG/USGS, peta dan data spasial, laporan warga, serta masukan Operator BPBD. Aplikasi mobile Flutter menyediakan peta bahaya, navigasi, dan laporan SOS dengan dukungan antrean offline. Web Dashboard React membantu BPBD/Tim SAR memantau Digital Twin berbasis estimasi, meninjau laporan, serta memblokir atau membuka ruas jalan. Backend FastAPI menggunakan PostgreSQL/PostGIS dan Redis.
-
 ## 2. Team Roles
 
 | Nama | NPM | Peran | Tanggung jawab |
