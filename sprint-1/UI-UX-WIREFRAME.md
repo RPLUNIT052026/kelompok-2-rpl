@@ -9,6 +9,12 @@
 
 </div>
 
+## Tautan Desain Figma
+
+[Draft Figma HyperEvac System — Aplikasi Warga & Dashboard BPBD](https://www.figma.com/design/SJ9ei6Ugh7DRisANh5q4xP/HyperEvac-System)
+
+Izin berbagi: **Anyone with the link can view**. Desain memuat tiga layar aplikasi warga (Beranda/Peta Bahaya, Rute Evakuasi, dan SOS Laporan) serta satu dashboard operasi BPBD. Data pada desain merupakan simulasi untuk peninjauan UI, bukan pembacaan sensor atau panduan evakuasi resmi.
+
 <img src="../docs/assets/divider.svg" width="100%" alt=""/>
 
 <img width="906" height="89" alt="image" src="https://github.com/user-attachments/assets/10efcb4e-b6cd-42a1-badc-00331c8a633c" />

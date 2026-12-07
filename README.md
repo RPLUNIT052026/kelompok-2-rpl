@@ -34,6 +34,7 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 
 ### Artefak Sprint 1 (`sprint-1/`)
 
+- [Project Initiation — Overview, Team Roles & Timeline](./sprint-1/PROJECT-INITIATION.md)
 - [User Story & Acceptance Criteria](./sprint-1/USER-STORY.md)
 - [Function Point Analysis](./sprint-1/FUNCTION-POINT.md)
 - [Flowchart Algoritma](./sprint-1/FLOWCHART.md)
@@ -41,6 +42,7 @@ Pendekatan **software-only** mengagregasi data publik BMKG dan USGS tanpa sensor
 - [Spesifikasi REST API](./sprint-1/API-SPEC.md)
 - [Deployment Architecture](./sprint-1/DEPLOYMENT.md)
 - [UI/UX Wireframe](./sprint-1/UI-UX-WIREFRAME.md)
+- [Draft UI/UX HyperEvac System — Figma (Anyone with the link can view)](https://www.figma.com/design/SJ9ei6Ugh7DRisANh5q4xP/HyperEvac-System)
 
 ### Artefak Sprint 2 (`sprint-2/`)
 
